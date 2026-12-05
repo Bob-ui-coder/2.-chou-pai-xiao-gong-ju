@@ -429,6 +429,19 @@ padding: 11px 22px; border-radius: 10px; min-height: 48px;
 .chat-send:disabled { opacity:.55; cursor: wait;}
 .chat-tip { font-size: 12.5px; color: var(--ink-faint); margin: 10px 2px 0; line-height: 1.7;}
 
+.arch-note { margin: 0 0 12px; font-size: 13.5px; color: var(--ink-soft); line-height: 1.7;}
+.arch-note b { color: var(--ink);}
+.arch-field { margin-top: 12px;}
+.arch-field label { display: block; font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing:.05em;}
+.arch-field input[type="text"], .arch-field textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 15px; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);}
+.arch-field textarea { min-height: 72px; resize: vertical; line-height: 1.7;}
+.arch-file-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;}
+.arch-file-name { font-size: 13.5px; color: var(--ink-faint); word-break: break-all;}
+.arch-preview { max-width: 100%; border-radius: 10px; margin-top: 10px; display: none;}
+.arch-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px;}
+.arch-out { display: none; margin-top: 14px; padding: 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; line-height: 1.8; white-space: pre-wrap; word-break: break-word;}
+.arch-out.show { display: block;}
+
 @media (max-width: 560px) {
 .tiers { gap: 8px;}
 .tier .t-count { font-size: 17px;}
@@ -530,6 +543,46 @@ header.intro h1 { font-size: 26px;}
 <button type="button" class="chat-send" id="chatSendBtn">发送</button>
 </div>
 <p class="chat-tip">小助手是按店里 SOP 的规则在回答，不是真人塔罗师，仅供娱乐参考，不替任何人做决定。想让真人再细看一遍，聊完把截图发给店主就行。</p>
+</section>
+
+<section class="panel" id="archivePanel" aria-label="存档这一单">
+<h2 class="serif">存档这一单</h2>
+<p class="arch-note">看完牌、跟买家聊完之后，在这里把这一单存下来。<b>先说清楚：这个网站是纯静态的，没有服务器，截图不会上传到任何地方，只存在你自己的手机 / 浏览器本地。</b>点「生成存档」，页面会在本地拼一份案例摘要，你复制发给 Muse，Muse 再按案例 002、003……存进案例库、分门别类，长期作为回复客户的资料库。</p>
+<div class="arch-field">
+<label for="archShot">聊天截图（手机相册选图，只存在本地，不上传）</label>
+<div class="arch-file-row">
+<button type="button" class="ghost-btn" id="archPickBtn" style="min-height:48px">选择聊天截图</button>
+<span class="arch-file-name" id="archFileName">还没选截图</span>
+</div>
+<input type="file" id="archShot" accept="image/*" hidden />
+<img class="arch-preview" id="archPreview" alt="已选的聊天截图预览" />
+</div>
+<div class="arch-field">
+<label for="archName">买家昵称（可空）</label>
+<input type="text" id="archName" placeholder="例如：黑***4" autocomplete="off" />
+</div>
+<div class="arch-field">
+<label for="archQuestion">买家问题</label>
+<input type="text" id="archQuestion" placeholder="例如：我和现女友的关系能不能走长远" autocomplete="off" />
+</div>
+<div class="arch-field">
+<label for="archCards">抽到的牌</label>
+<input type="text" id="archCards" placeholder="抽完牌点「带入刚抽的牌」，或手动填，如：现状 圣杯王后正位" autocomplete="off" />
+<div class="arch-actions" style="margin-top:8px">
+<button type="button" class="ghost-btn" id="archFillBtn" style="min-height:44px">带入刚抽的牌</button>
+</div>
+</div>
+<div class="arch-field">
+<label for="archFeedback">结果 / 买家反馈（可空）</label>
+<textarea id="archFeedback" placeholder="例如：买家回“好的谢谢”，还没给好评"></textarea>
+</div>
+<div class="arch-actions">
+<button type="button" class="export-btn" id="archGenBtn">生成存档</button>
+<button type="button" class="copy-btn" id="archCopyBtn" disabled>一键复制</button>
+<button type="button" class="ghost-btn" id="archDlBtn" style="min-height:48px" disabled>下载案例文件（.txt）</button>
+</div>
+<div class="arch-out" id="archOut" aria-live="polite"></div>
+<p class="chat-tip">截图先存在你手机上，复制摘要发给 Muse 后由 Muse 存档。摘要里只记截图的文件名，不含截图本身，所以记得把聊天截图也一起发给 Muse。</p>
 </section>
 
 <section class="panel" id="historyPanel" aria-label="本次抽牌记录">
@@ -1476,6 +1529,123 @@ send();
   queue.then(function () { if (btn) btn.disabled = false; }).catch(function (e) {
     alert("牌面图加载失败，请刷新再试（" + e.message + "）");
   });
+})();
+</script>
+
+<script>
+// ---------- 存档这一单：纯本地生成案例摘要，不上传 ----------
+(function () {
+var pickBtn = document.getElementById("archPickBtn"),
+    fileEl = document.getElementById("archShot"),
+    fileNameEl = document.getElementById("archFileName"),
+    previewEl = document.getElementById("archPreview"),
+    nameEl = document.getElementById("archName"),
+    qEl = document.getElementById("archQuestion"),
+    cardsEl = document.getElementById("archCards"),
+    fbEl = document.getElementById("archFeedback"),
+    fillBtn = document.getElementById("archFillBtn"),
+    genBtn = document.getElementById("archGenBtn"),
+    copyBtn = document.getElementById("archCopyBtn"),
+    dlBtn = document.getElementById("archDlBtn"),
+    outEl = document.getElementById("archOut");
+if (!genBtn) return;
+var shotName = "";
+var summary = "";
+
+pickBtn.addEventListener("click", function () { fileEl.click(); });
+fileEl.addEventListener("change", function () {
+  var f = fileEl.files && fileEl.files[0];
+  if (!f) { shotName = ""; fileNameEl.textContent = "还没选截图"; previewEl.style.display = "none"; return; }
+  shotName = f.name;
+  fileNameEl.textContent = "已选：" + f.name;
+  try {
+    previewEl.src = URL.createObjectURL(f);
+    previewEl.style.display = "block";
+  } catch (e) { previewEl.style.display = "none"; }
+});
+
+function cardsFromDraw() {
+  // currentDraw 是抽牌脚本里的全局变量：{question, time, cards:[{card, reversed, pos}]}
+  if (typeof currentDraw === "undefined" || !currentDraw) return "";
+  return currentDraw.cards.map(function (c) {
+    return c.pos + " " + c.card.name + (c.reversed ? "逆位" : "正位");
+  }).join("；");
+}
+function tierText() {
+  if (typeof currentDraw === "undefined" || !currentDraw) return "";
+  var n = currentDraw.cards.length;
+  if (n === 1) return "1 张牌 · 2 元（拍 1 单）";
+  if (n === 3) return "3 张牌 · 6 元（拍 3 单）";
+  return n + " 张牌";
+}
+fillBtn.addEventListener("click", function () {
+  var t = cardsFromDraw();
+  if (!t) { alert("还没抽牌，先点上面的「洗牌抽牌」抽一组，再回来带入。"); return; }
+  cardsEl.value = t;
+  var q = document.getElementById("question");
+  if (q && q.value.trim() && !qEl.value.trim()) qEl.value = q.value.trim();
+});
+
+genBtn.addEventListener("click", function () {
+  var q = qEl.value.trim();
+  if (!q) {
+    var top = document.getElementById("question");
+    if (top && top.value.trim()) { q = top.value.trim(); qEl.value = q; }
+  }
+  var cards = cardsEl.value.trim() || cardsFromDraw();
+  if (cards) cardsEl.value = cards;
+  var now = new Date();
+  function p(n) { return (n < 10 ? "0" : "") + n; }
+  var stamp = now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + " " + p(now.getHours()) + ":" + p(now.getMinutes());
+  var lines = [];
+  lines.push("【塔罗案例存档】");
+  lines.push("存档时间：" + stamp);
+  lines.push("买家昵称：" + (nameEl.value.trim() || "（未填）"));
+  lines.push("买家问题：" + (q || "（未填）"));
+  lines.push("档位：" + (tierText() || "（未填，1 张牌 2 元 / 3 张牌 6 元）"));
+  lines.push("抽到的牌：" + (cards || "（未填）"));
+  lines.push("结果 / 买家反馈：" + (fbEl.value.trim() || "（未填）"));
+  lines.push("聊天截图：" + (shotName ? shotName + "（截图存在我手机本地，未上传，请连同截图一起发给 Muse）" : "（未上传截图）"));
+  summary = lines.join("\n");
+  outEl.textContent = summary;
+  outEl.classList.add("show");
+  copyBtn.disabled = false;
+  dlBtn.disabled = false;
+  outEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+function copyText(text, okMsg) {
+  function done() { alert(okMsg); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { legacyCopy(text); done(); });
+  } else { legacyCopy(text); done(); }
+}
+function legacyCopy(text) {
+  var ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  document.body.removeChild(ta);
+}
+copyBtn.addEventListener("click", function () {
+  if (!summary) { alert("先点「生成存档」，再复制。"); return; }
+  copyText(summary, "摘要已复制，去 Muse 聊天里粘贴发给我就行，记得把聊天截图也一起发来。");
+});
+dlBtn.addEventListener("click", function () {
+  if (!summary) { alert("先点「生成存档」，再下载。"); return; }
+  var now = new Date();
+  function p(n) { return (n < 10 ? "0" : "") + n; }
+  var fname = "塔罗案例-" + now.getFullYear() + p(now.getMonth() + 1) + p(now.getDate()) + "-" + p(now.getHours()) + p(now.getMinutes()) + ".txt";
+  var blob = new Blob([summary], { type: "text/plain;charset=utf-8" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { document.body.removeChild(a); }, 500);
+});
 })();
 </script>
 </body>
