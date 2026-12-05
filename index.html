@@ -547,9 +547,9 @@ header.intro h1 { font-size: 26px;}
 
 <section class="panel" id="archivePanel" aria-label="档案库">
 <h2 class="serif">档案库</h2>
-<p class="arch-note">看完牌、跟买家聊完之后，在这里把这一单存下来。<b>先说清楚：截图只存在你自己手机上，网站不会上传。</b>选好图后，直接把这张图发到 Muse 聊天里，Muse 会直接读图分析、分门别类存进档案库，不用填任何东西。</p>
+<p class="arch-note">看完牌、跟买家聊完之后，在这里把这一单存下来，一共三步：<b>① 在下面选图，先确认选对了图；② 点“上传截图到档案库”，去 GitHub 上传页传图；③ 不用再管了，Muse 每天晚上自动读图、分析、存档，第二天告诉你结果。</b></p>
 <div class="arch-field">
-<label for="archShot">聊天截图（手机相册选一张图，只存在本地，不上传）</label>
+<label for="archShot">聊天截图（手机相册选一张图，先在本地预览确认）</label>
 <div class="arch-file-row">
 <button type="button" class="ghost-btn" id="archPickBtn" style="min-height:48px">选择聊天截图</button>
 <span class="arch-file-name" id="archFileName">还没选截图</span>
@@ -558,9 +558,10 @@ header.intro h1 { font-size: 26px;}
 <img class="arch-preview" id="archPreview" alt="已选的聊天截图预览" />
 </div>
 <div class="arch-actions">
+<a class="copy-btn" id="archUploadBtn" href="https://github.com/Bob-ui-coder/chou-pai-xiao-gong-ju/upload/main/archive/inbox" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center">上传截图到档案库</a>
 <button type="button" class="copy-btn" id="archCopyBtn">一键复制存档口令</button>
 </div>
-<p class="chat-tip">发图时顺手粘贴这句口令就行：「这是今天的塔罗单，请读图分析并存档」。Muse 收到图就会读图分析、存进档案库，长期攒下来就是回复客户的资料库。</p>
+<p class="chat-tip">点“上传截图到档案库”会打开 GitHub 上传页（要先登录 GitHub），在那页选图、点 Commit 就传上去了，图会存在仓库的 archive/inbox 里。备用办法：直接把图发到 Muse 聊天里也行，发图时顺手粘贴这句口令就行：「这是今天的塔罗单，请读图分析并存档」。Muse 收到图就会读图分析、存进档案库，长期攒下来就是回复客户的资料库。</p>
 </section>
 
 <section class="panel" id="historyPanel" aria-label="本次抽牌记录">
@@ -1511,7 +1512,7 @@ send();
 </script>
 
 <script>
-// ---------- 档案库：只选图 + 复制存档口令，不上传、不填表 ----------
+// ---------- 档案库：本地选图预览 + 跳 GitHub 上传页 + 复制存档口令，不填表 ----------
 (function () {
 var pickBtn = document.getElementById("archPickBtn"),
     fileEl = document.getElementById("archShot"),
