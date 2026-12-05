@@ -1301,7 +1301,7 @@ var turns = 0, reviewAsked = false;
 // ---------- 后端真 AI：优先调 Worker，调不通就回落到本地规则引擎 ----------
 // 部署好 Worker 后把地址填进来，例如 "https://tarot-chat.xxx.workers.dev/chat"；
 // 留空时只用本地规则引擎。Key 只存在 Worker 的 secret 里，绝不写进这个文件。
-var AI_BACKEND_URL = "";
+var AI_BACKEND_URL = "https://tarot-chat.bob-tarot.workers.dev/chat";
 var chatHistory = [];
 function callBackendAI(text) {
 if (!AI_BACKEND_URL) return Promise.resolve(null);
