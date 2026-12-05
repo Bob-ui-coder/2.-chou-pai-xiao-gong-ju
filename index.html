@@ -1218,7 +1218,9 @@ reject(new Error("toBlob unsupported"));
   var btn = document.getElementById("drawBtn");
   if (btn) btn.disabled = true;
   function loadOne(c) {
-    return fetch(c.img + ".b64").then(function (r) { return r.text(); }).then(function (b64) {
+    function get(u) { return fetch(u).then(function (r) { return r.ok ? r.text() : ""; }); }
+    return Promise.all([get(c.img + ".b64.1"), get(c.img + ".b64.2")]).then(function (parts) {
+      var b64 = (parts[0] || "") + (parts[1] || "");
       var bin = atob(b64.replace(/\s+/g, ""));
       var bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
