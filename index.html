@@ -463,15 +463,10 @@ header.intro h1 { font-size: 26px;}
 <span class="t-name">快速问</span>
 <span class="t-price">拍 1 单 · ¥2</span>
 </button>
-<button type="button" class="tier" data-count="3" aria-pressed="false">
+<button type="button" class="tier" data-count="3" aria-pressed="true">
+<span class="hot">主力</span>
 <span class="t-count">3 张牌</span>
 <span class="t-name">看一个问题</span>
-<span class="t-price">拍 2 单 · ¥4</span>
-</button>
-<button type="button" class="tier" data-count="5" aria-pressed="true">
-<span class="hot">主力</span>
-<span class="t-count">5 张牌</span>
-<span class="t-name">深度解析</span>
 <span class="t-price">拍 3 单 · ¥6</span>
 </button>
 </div>
@@ -833,13 +828,11 @@ c.en = EN_RANK[c.mark] + " of " + suitEn;
 
 var POSITIONS = {
 1: ["核心指引"],
-3: ["过去", "现在", "未来"],
-5: ["现状", "对方想法", "阻碍", "未来走向", "建议"]
+3: ["过去", "现在", "未来"]
 };
 var POS_NOTE = {
 1: "1 张牌看一个问题的<b>核心指引</b>。",
-3: "3 张牌的牌位：<b>过去 · 现在 · 未来</b>。",
-5: "5 张牌的牌位：<b>现状 · 对方想法 · 阻碍 · 未来走向 · 建议</b>，和你链接里主推的深度解析一致。"
+3: "3 张牌的牌位：<b>过去 · 现在 · 未来</b>，主力档位。"
 };
 // 定稿里每个牌位前的一句衔接话，把牌位和解读连成一段人话
 var POS_LEAD = {
@@ -847,17 +840,12 @@ var POS_LEAD = {
 "过去": "先回头看看之前。",
 "现在": "再看你眼下这阵子。",
 "未来": "再看往后会怎么走。",
-"现状": "先看你现在的状态。",
-"对方想法": "再看对方心里在想什么。",
-"阻碍": "卡住你们的，主要是这一点。",
-"未来走向": "再看往后这段时间会怎么走。",
-"建议": "最后，是给你的一个小建议。"
 };
 
 var BACK_SVG = '<svg viewBox="0 0 100 100" fill="none" stroke="#4a7292" stroke-width="4"><path d="M50 8 L59 38 L91 38 L65 56 L74 88 L50 68 L26 88 L35 56 L9 38 L41 38 Z" stroke-linejoin="round"/></svg>';
 
 // ---------- 状态 ----------
-var selectedCount = 5;
+var selectedCount = 3;
 var currentDraw = null; // {question, time, cards:[{card, reversed, pos}]}
 var drawHistory = [];
 
@@ -1121,8 +1109,8 @@ if (e.target === this) this.hidden = true;
 function buildSpreadImage(draw, imgs) {
 return new Promise(function (resolve, reject) {
 var n = draw.cards.length;
-// 排布：1 张居中；3 张一排；5 张上 3 下 2
-var rowsIdx = n === 1? [[0]] : n === 3? [[0, 1, 2]] : [[0, 1, 2], [3, 4]];
+// 排布：1 张居中；3 张一排
+var rowsIdx = n === 1? [[0]] : [[0, 1, 2]];
 var W = 1080, PAD = 56, GAP = 28;
 var perRow = rowsIdx[0].length;
 var cardW = n === 1? 400 : Math.floor((W - PAD * 2 - GAP * (perRow - 1)) / perRow);
@@ -1325,15 +1313,15 @@ if (!out.length) out = currentDraw.cards.slice(0, 2);
 return out;
 }
 var INTENT_POS = {
-longterm: ["未来走向", "现状", "建议"],
-like: ["对方想法", "现状"],
-leave: ["阻碍", "建议", "未来走向"],
-thoughts: ["对方想法", "现状"],
-reconcile: ["未来走向", "阻碍"],
-future: ["未来走向", "建议"],
-contact: ["建议", "对方想法"],
-relation: ["现状", "对方想法"],
-general: ["现状", "建议"]
+longterm: ["未来", "现在", "过去"],
+like: ["现在", "过去"],
+leave: ["未来", "现在"],
+thoughts: ["现在", "过去"],
+reconcile: ["未来", "现在"],
+future: ["未来", "现在"],
+contact: ["未来", "现在"],
+relation: ["现在", "过去"],
+general: ["现在", "未来"]
 };
 function orientWord(it) { return it.reversed ? "逆位" : "正位"; }
 function warmOf(it) { return it.reversed ? it.card.wr : it.card.wu; }
@@ -1345,7 +1333,7 @@ var partner = partnerWord(t);
 
 // 买单 / 价格 / 流程：按店里 SOP 直接答，不用牌
 if (/多少|价格|多少钱|怎么拍|拍几|下单|购买|怎么买|付款/.test(t)) {
-return "宝宝，是这样算的：1 张牌拍 1 单 2 块钱，3 张牌拍 2 单 4 块钱，5 张牌深度解析拍 3 单 6 块钱。你先在链接上拍，拍好把问题发给我，我代抽，25 分钟左右把牌阵图和解读发给你。\n\n你想先问哪一个问题呀？告诉我你们现在是什么关系，我帮你看看抽几张合适。";
+return "宝宝，是这样算的：1 张牌拍 1 单 2 块钱，3 张牌拍 3 单 6 块钱。你先在链接上拍，拍好把问题发给我，我代抽，25 分钟左右把牌阵图和解读发给你。\n\n你想先问哪一个问题呀？告诉我你们现在是什么关系，我帮你看看抽几张合适。";
 }
 if (/^(你好|在吗|在么|hi|hello|嗨|在不在)/i.test(t)) {
 return "宝宝，我在呀。有什么想问的，直接发给我就行，比如“我们能走长远吗”“他喜欢我吗”。刚抽过牌的话，我会结合那几张牌跟你说；还没抽的话，先点上面的「洗牌抽牌」抽一组也可以。\n\n你现在最想问的是什么呀？";
@@ -1367,8 +1355,8 @@ var partnerNote = partner ? "你和" + partner : "你们";
 // 没抽牌：先引导抽牌，再问清关系和问题，不硬编
 if (!currentDraw) {
 var q = "宝宝，这个问题我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我再结合那几张牌慢慢跟你说。\n\n抽之前也可以先告诉我：你们现在是什么关系？最近发生了什么让你最在意的？";
-if (intent === "longterm") q = "宝宝，能不能走长远这个问题，我得结合牌来看才准。你先点上面的「洗牌抽牌」抽一组（建议抽 5 张深度解析），抽完我结合「现状」和「未来走向」那两张慢慢跟你说。\n\n你也可以先跟我说说：" + partnerNote + "现在处得怎么样、最近有没有什么让你不安的事？";
-if (intent === "contact") q = "宝宝，要不要主动联系这个问题，我得看牌再说。你先抽一组牌，抽完我结合「建议」那张跟你说。\n\n先问你一句：你们最近一次联系是什么时候，是谁先不说话的呀？";
+if (intent === "longterm") q = "宝宝，能不能走长远这个问题，我得结合牌来看才准。你先点上面的「洗牌抽牌」抽一组（建议抽 3 张牌），抽完我结合「现在」和「未来」那两张慢慢跟你说。\n\n你也可以先跟我说说：" + partnerNote + "现在处得怎么样、最近有没有什么让你不安的事？";
+if (intent === "contact") q = "宝宝，要不要主动联系这个问题，我得看牌再说。你先抽一组牌，抽完我结合「未来」那张跟你说。\n\n先问你一句：你们最近一次联系是什么时候，是谁先不说话的呀？";
 return q;
 }
 
