@@ -1333,31 +1333,125 @@ if (t.indexOf(words[i]) !== -1) return words[i];
 return "";
 }
 
-function pickByPos(wantPos) {
+// 回复要把抽到的每一张牌都点名说到，按牌位顺序，不漏牌。
+function allCards() {
 if (!currentDraw) return [];
-var out = [];
-wantPos.forEach(function (p) {
-for (var i = 0; i < currentDraw.cards.length; i++) {
-if (currentDraw.cards[i].pos === p) { out.push(currentDraw.cards[i]); break;}
+return currentDraw.cards.slice();
 }
-});
-if (!out.length) out = currentDraw.cards.slice(0, 2);
-return out;
-}
-var INTENT_POS = {
-longterm: ["未来", "现在", "过去"],
-like: ["现在", "过去"],
-leave: ["未来", "现在"],
-thoughts: ["现在", "过去"],
-reconcile: ["未来", "现在"],
-future: ["未来", "现在"],
-contact: ["未来", "现在"],
-relation: ["现在", "过去"],
-general: ["现在", "未来"]
-};
 function orientWord(it) { return it.reversed ? "逆位" : "正位"; }
 function warmOf(it) { return it.reversed ? it.card.wr : it.card.wu; }
 function kwOf(it) { return it.reversed ? it.card.rev : it.card.up; }
+// 每张牌只说一句话人话：取暖心解读的第一句，去掉开头的“宝宝，”和句尾的“，宝宝”，
+// 关键词已经融在这句人话的意思里，不再单独念“关键词是……”。
+function oneSentence(s) {
+var t = String(s || "").trim();
+var i = t.indexOf("。");
+if (i >= 0) t = t.slice(0, i);
+t = t.replace(/^宝宝[，。、\s]*/, "").replace(/[，、\s]*宝宝$/, "").trim();
+return t;
+}
+// 牌位之间的衔接：过去讲来龙去脉，现在讲眼下卡点，未来讲走向，连成一个故事。
+var POS_LINK = {
+"过去": "先说以前，",
+"现在": "眼下呢，",
+"未来": "所以往后，",
+"核心指引": "这次最想提醒你的是，"
+};
+function cardLine(it) {
+var lead = POS_LINK[it.pos] || "";
+var sent = oneSentence(warmOf(it));
+// 暖心解读的第一句本身就是一句完整的人话，关键词的意思已经融在里面了，
+// 不再另起一句“也就是关键词”，那只会显得像在念牌义。
+if (!sent) sent = kwOf(it).split("、")[0];
+return lead + it.pos + "是" + it.card.name + orientWord(it) + "，" + sent + "。";
+}
+// 开场白轮换：结论放前面，但不每次都同一句。
+var OPENERS = ["宝宝，先说结论：", "宝宝，先跟你说个底：", "宝宝，一句话先给你："];
+
+// ---------- 话题识别：先认话题再回，不要默认爱情 ----------
+// 顺序很重要：宠物先认（“我家狗生病了”里的“生病”不能误判成健康），
+// 再认工作、健康；只有问到感情词时才按爱情回；都认不出就通用回 + 追问话题。
+function detectTopic(t, intent) {
+// 话题识别放最前面、优先级最高：先判断问的是什么，再选哪套文案，绝不默认爱情。
+if (/狗|猫|宠物|狗狗|猫咪|汪星人|喵星人/.test(t)) return "pet";
+if (/考研|考试|学习|复习|备考|上岸|分数|院校|专业|成绩|学业|复试|初试|二战|三战/.test(t)) return "study";
+if (/工作|事业|面试|升职|加薪|老板|同事|财运|工资|收入|创业|生意|跳槽/.test(t)) return "work";
+if (/健康|身体|生病|难受|头疼|肚子疼|失眠|感冒|发烧|医院|看医生|疼|痛/.test(t)) return "health";
+if (intent !== "general") return "love";
+return "general";
+}
+var TOPIC_CONCLUSION = {
+pet: {
+"顺": "宝宝，先说结论：狗狗最近状态还不错，不用太担心。",
+"卡": "宝宝，先说结论：狗狗最近状态有点蔫，得多留意一下。",
+"一半一半": "宝宝，先说结论：狗狗状态有好有坏，总体还稳得住，多留意就行。"
+},
+study: {
+"顺": "宝宝，先说结论：考研这边在往好的方向走，按这个节奏就有戏。",
+"卡": "宝宝，先说结论：考研这边眼下有点卡，先稳住心态，别被焦虑带着走。",
+"一半一半": "宝宝，先说结论：考研有好的地方，也有要留心的地方，稳住就有戏。"
+},
+general: {
+"顺": "宝宝，先说结论：牌上看，这件事是在往好的方向走的。",
+"卡": "宝宝，先说结论：牌上看，这件事眼下有点卡，别急着下结论。",
+"一半一半": "宝宝，先说结论：牌上看，这件事有好的地方，也有需要留心的地方。"
+},
+work: {
+"顺": "宝宝，先说结论：工作这边在往好的方向走。",
+"卡": "宝宝，先说结论：工作这边眼下有点卡，先稳住。",
+"一半一半": "宝宝，先说结论：工作有好的地方，也有要留心的地方。"
+},
+health: {
+"顺": "宝宝，先说结论：身体状态还不错，继续保持就好。",
+"卡": "宝宝，先说结论：身体最近有点累，提醒你好好休息，别硬扛。",
+"一半一半": "宝宝，先说结论：身体有好的地方，也有要留心的地方，好好休息是正事。"
+}
+};
+var TOPIC_ADVICE = {
+pet: "建议就是：这几天多陪陪它，看看吃饭、精神、大小便有没有不对劲，不对劲就早点带去看医生，别拖。",
+study: "建议就是：别被焦虑带着走，先把每天该做的事做好，一天一天来，基础打牢了，上岸的机会就大。",
+work: "建议就是：别急着做大决定，先把手头这一件小事做好，心定了，后面的路会清楚很多。",
+health: "建议就是：先把睡觉和吃饭顾好，少熬夜，难受了就去医院看看，别自己扛。牌只能做个参考，不能代替看医生。",
+general: "建议就是：别急着要一个确定的答案，先把眼下这一件小事做好，心定了，后面的路会清楚很多。"
+};
+var TOPIC_FOLLOW = {
+pet: "宝宝，你想跟我说说狗狗最近吃饭和精神怎么样吗？",
+study: "宝宝，你想跟我说说你现在复习到哪一步了，最卡的是哪一科吗？",
+work: "宝宝，你想跟我说说最近工作上最让你头疼的是什么吗？",
+health: "宝宝，你想跟我说说最近哪里不舒服吗？",
+general: "宝宝，你问的是哪方面的事呀？是考研、工作，还是感情呀？"
+};
+// 同一张牌，问狗和问感情说法不一样：按花色 + 正逆位给一句话，
+// 不念关键词、不扯爱情，宠物只讲宠物的状态和主人的关系。
+var TOPIC_CARD = {
+pet: {
+up: {major: "整体状态在往好的方向走，精神头还行。", cups: "情绪挺稳的，愿意黏着你。", swords: "精神还行，就是有点敏感，别吓着它。", wands: "精神头不错，爱跑爱玩。", pentacles: "吃得挺好，身体底子还行。"},
+rev: {major: "整体状态有点卡，慢慢来，别催它。", cups: "情绪有点蔫，黏人或者躲着你。", swords: "最近有点紧张，容易受惊。", wands: "精神头不太足，跑不动。", pentacles: "胃口或者身体要留意一下。"}
+},
+study: {
+up: {major: "整体在往好的方向走，按这个节奏就有戏。", cups: "心态还算稳，别自己吓自己。", swords: "思路挺清楚的，适合按计划往下走。", wands: "干劲不错，适合往前推一把。", pentacles: "基础打得挺扎实，稳住就有戏。"},
+rev: {major: "整体有点卡，先稳住心态，别被焦虑带着走。", cups: "心态有点绷着了，先放一放。", swords: "思路有点乱，先别做大决定。", wands: "干劲不太足，别硬撑。", pentacles: "基础有点不牢，先补短板。"}
+},
+general: {
+up: {major: "整体在往好的方向走。", cups: "心情还算稳，慢慢来。", swords: "思路挺清楚的。", wands: "干劲不错，适合往前推。", pentacles: "手头的事挺稳的。"},
+rev: {major: "整体有点卡，先稳住。", cups: "心情有点压着，别急。", swords: "思路有点乱，先别做大决定。", wands: "干劲不太足，别硬撑。", pentacles: "手头的事要留心一点。"}
+},
+work: {
+up: {major: "整体在往好的方向走，机会在靠近。", cups: "和同事相处还算顺，有人愿意帮你。", swords: "思路挺清楚的，适合做决定。", wands: "干劲不错，适合往前推一把。", pentacles: "钱和手头的事都稳住了。"},
+rev: {major: "整体有点卡，先稳住，别急着动。", cups: "和人打交道有点累，别往心里去。", swords: "思路有点乱，先别做大决定。", wands: "干劲不太足，别硬撑。", pentacles: "钱的事要留心，别乱花。"}
+},
+health: {
+up: {major: "身体底子还行，继续保持就好。", cups: "心情稳住了，身体也会跟着稳。", swords: "头脑还算清楚，就是别熬夜。", wands: "精力还不错，适合动一动。", pentacles: "吃睡都还行，底子稳住了。"},
+rev: {major: "身体最近有点累，先好好休息。", cups: "心情有点压着，身体也跟着累。", swords: "最近有点焦虑，睡不好，要留心。", wands: "精力不太够，别硬撑。", pentacles: "吃睡不太规律，先把作息调回来。"}
+}
+};
+function topicCardLine(it, topic) {
+var map = TOPIC_CARD[topic];
+if (!map) return cardLine(it);
+var side = it.reversed ? map.rev : map.up;
+var sent = side[it.card.suit] || side.major;
+return POS_LINK[it.pos] + it.pos + "是" + it.card.name + orientWord(it) + "，" + sent;
+}
 
 function buildReply(msg) {
 var t = msg.trim();
@@ -1368,7 +1462,7 @@ if (/多少|价格|多少钱|怎么拍|拍几|下单|购买|怎么买|付款/.te
 return "宝宝，是这样算的：1 张牌拍 1 单 2 块钱，3 张牌拍 3 单 6 块钱。你先在链接上拍，拍好把问题发给我，我代抽，25 分钟左右把牌阵图和解读发给你。\n\n你想先问哪一个问题呀？告诉我你们现在是什么关系，我帮你看看抽几张合适。";
 }
 if (/^(你好|在吗|在么|hi|hello|嗨|在不在)/i.test(t)) {
-return "宝宝，我在呀。有什么想问的，直接发给我就行，比如“我们能走长远吗”“他喜欢我吗”。刚抽过牌的话，我会结合那几张牌跟你说；还没抽的话，先点上面的「洗牌抽牌」抽一组也可以。\n\n你现在最想问的是什么呀？";
+return "宝宝，我在呀。有什么想问的，直接发给我就行，比如“我们能走长远吗”“我家狗最近怎么样”“工作上该怎么选”。刚抽过牌的话，我会结合那几张牌跟你说；还没抽的话，先点上面的「洗牌抽牌」抽一组也可以。\n\n你现在最想问的是什么呀？";
 }
 if (/谢谢|感谢/.test(t)) {
 var th = "宝宝，不客气呀，能帮到你就好。牌只能给你一个参考，日子还是要你们自己慢慢过，别急。\n\n还有想再问的，随时来找我。";
@@ -1378,26 +1472,44 @@ if (/好评|评价/.test(t)) {
 return "宝宝，谢谢你呀，愿意帮我点个好评我就很开心了，不强求的。你先安心看解读，有什么想再问的随时找我。";
 }
 if (t.length < 4) {
-return "宝宝，你这个问题我还不太确定，能不能多跟我说一点呀？比如你们现在是什么关系、最近发生了什么、你最担心的是什么。说得越具体，我结合牌跟你说的就越贴合。";
+return "宝宝，你这个问题我还不太确定，能不能多跟我说一点呀？比如你问的是感情、工作还是家里的宠物，最近发生了什么、你最担心的是什么。说得越具体，我结合牌跟你说的就越贴合。";
 }
 
 var intent = detectIntent(t);
+var topic = detectTopic(t, intent);
 var partnerNote = partner ? "你和" + partner : "你们";
 
-// 没抽牌：先引导抽牌，再问清关系和问题，不硬编
+// 没抽牌：先引导抽牌，再问清话题和问题，不硬编；宠物/工作/健康各有各的问法。
 if (!currentDraw) {
+if (topic === "pet") return "宝宝，狗狗的事我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我结合那几张牌慢慢跟你说。\n\n你也可以先跟我说说：狗狗最近吃饭、精神怎么样，有没有不对劲的地方？";
+if (topic === "study") return "宝宝，考研的事我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我结合那几张牌慢慢跟你说。\n\n你也可以先跟我说说：你现在复习到哪一步了，最卡的是哪一科？";
+if (topic === "work") return "宝宝，工作上的事我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我结合那几张牌慢慢跟你说。\n\n你也可以先跟我说说：最近工作上最让你头疼的是什么？";
+if (topic === "health") return "宝宝，身体的事我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我结合那几张牌慢慢跟你说。\n\n你也可以先跟我说说：最近哪里不舒服、累不累？";
+if (topic === "general") return "宝宝，这个问题我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我再结合那几张牌慢慢跟你说。\n\n抽之前也可以先告诉我：你问的是哪方面的事呀？是感情、工作，还是家里的宠物？";
 var q = "宝宝，这个问题我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我再结合那几张牌慢慢跟你说。\n\n抽之前也可以先告诉我：你们现在是什么关系？最近发生了什么让你最在意的？";
 if (intent === "longterm") q = "宝宝，能不能走长远这个问题，我得结合牌来看才准。你先点上面的「洗牌抽牌」抽一组（建议抽 3 张牌），抽完我结合「现在」和「未来」那两张慢慢跟你说。\n\n你也可以先跟我说说：" + partnerNote + "现在处得怎么样、最近有没有什么让你不安的事？";
 if (intent === "contact") q = "宝宝，要不要主动联系这个问题，我得看牌再说。你先抽一组牌，抽完我结合「未来」那张跟你说。\n\n先问你一句：你们最近一次联系是什么时候，是谁先不说话的呀？";
 return q;
 }
 
-var picked = pickByPos(INTENT_POS[intent] || INTENT_POS.general);
+var picked = allCards();
 var revCount = 0;
 picked.forEach(function (it) { if (it.reversed) revCount++; });
 var tone = revCount === 0 ? "顺" : revCount === picked.length ? "卡" : "一半一半";
-var first = picked[0];
 var lines = [];
+
+// 话题不是爱情时，走话题自己的结论 + 牌义 + 建议 + 跟进，不套爱情文案。
+// 兜底（general）也走这条路：通用牌义 + 结尾追问话题，绝不默认爱情。
+if (topic !== "love") {
+var tConcl = TOPIC_CONCLUSION[topic][tone].replace(/^宝宝，先说结论：/, "");
+lines.push(OPENERS[turns % OPENERS.length] + tConcl);
+picked.forEach(function (it) {
+lines.push(topicCardLine(it, topic));
+});
+lines.push(TOPIC_ADVICE[topic]);
+lines.push(TOPIC_FOLLOW[topic]);
+return maybeReview(lines.join("\n\n"));
+}
 
 // 1) 先给一句结论
 var conclusion = {
@@ -1411,14 +1523,15 @@ contact: tone === "顺" ? "宝宝，先说结论：牌上看，主动联系一�
 relation: tone === "顺" ? "宝宝，先说结论：牌上看，你们现在的关系是在往好的方向走的。" : tone === "卡" ? "宝宝，先说结论：牌上看，你们现在的关系有点卡，需要一次好好沟通。" : "宝宝，先说结论：牌上看，你们现在的关系不算差，就是有些地方还没对上。",
 general: tone === "顺" ? "宝宝，先说结论：牌上看，这件事是在往好的方向走的。" : tone === "卡" ? "宝宝，先说结论：牌上看，这件事眼下有点卡，别急着下结论。" : "宝宝，先说结论：牌上看，这件事有好的地方，也有需要留心的地方。"
 };
-lines.push(conclusion[intent] || conclusion.general);
+// 1) 先给一句结论，开场白轮换着来，不每次同一句。
+var conclText = (conclusion[intent] || conclusion.general).replace(/^宝宝，先说结论：/, "");
+lines.push(OPENERS[turns % OPENERS.length] + conclText);
 
-// 2) 结合牌说 2-3 句：第一张用完整暖心解读，其余用牌名 + 正逆位 + 关键词
-lines.push(first.pos + "这张是" + first.card.name + orientWord(first) + "，" + warmOf(first));
-for (var i = 1; i < picked.length && i < 3; i++) {
-var it = picked[i];
-lines.push(it.pos + "是" + it.card.name + orientWord(it) + "，关键词是" + kwOf(it) + "，意思就是别急，慢慢来。");
-}
+// 2) 把抽到的每一张牌都点名说到，按牌位顺序，每张只说一句人话，
+// 过去讲来龙去脉，现在讲眼下卡点，未来讲走向，连成一个故事。
+picked.forEach(function (it) {
+lines.push(cardLine(it));
+});
 
 // 3) 温和建议
 var advice = {
@@ -1428,7 +1541,7 @@ leave: "建议就是：走还是留，别在情绪上来的时候决定。先把
 thoughts: "建议就是：别一个人闷着猜，给他一个轻松说话的机会，比如先分享一件你自己的小事，他慢慢就愿意开口了。",
 reconcile: "建议就是：想和好的话，别一上来就谈复合，先恢复一次轻松的联系，看看对方愿不愿意接，再慢慢往下走。",
 future: "建议就是：往后这段时间，别做太大的决定，先稳住手里的事，等局面明朗一点，好机会出现的时候再接住。",
-contact: "建议就是：联系可以，但别发长篇大论，先发一句轻松的、和他有关的事，比如他提过的一件小事，让他觉得舒服、愿意回。",
+contact: "建议就是：不管联系还是再等等，先让自己的心情平静一点再决定。真想发的话，别发长篇大论，先发一句轻松的、和他有关的小事，让他觉得舒服、愿意回。",
 relation: "建议就是：你们之间缺的不是感情，是好好说话的机会。找个两人都放松的时候，把心里话摊开说一次，比猜来猜去强。",
 general: "建议就是：别急着要一个确定的答案，先把眼下这一件小事做好，心定了，后面的路会清楚很多。"
 };
@@ -1446,7 +1559,18 @@ contact: "宝宝，你想让我帮你想一句发过去的话吗？",
 relation: "宝宝，你想跟我说说你们最近一次聊得不开心是什么时候吗？",
 general: "宝宝，还有什么想再问的吗？随时跟我说。"
 };
-lines.push(follow[intent] || follow.general);
+// 4) 跟进问题轮换：不是每次都问同一句。
+var followAlt = [
+"宝宝，你想再跟我说说最近发生的事吗？",
+"宝宝，还有什么想再问的吗？随时跟我说。"
+];
+// 主动联系那类问题：如果结论是“先别急着联系”，跟进就别问“要不要帮你想一句发过去的话”，
+// 改问最近一次联系的情况，免得结论和跟进自相矛盾。
+var followText = (follow[intent] || follow.general);
+if (intent === "contact" && tone === "卡") followText = "宝宝，你想跟我说说你们最近一次联系是什么时候吗？";
+// 话题认不出来时不硬套爱情，结尾追问一句话题。
+if (topic === "general") followText = "宝宝，你问的是哪方面的事呀？是感情、工作，还是家里的宠物？";
+lines.push(turns % 2 === 0 ? followText : followAlt[turns % followAlt.length]);
 
 return maybeReview(lines.join("\n\n"));
 }
