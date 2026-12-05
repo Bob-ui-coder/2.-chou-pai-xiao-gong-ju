@@ -1,0 +1,7 @@
+name = "tarot-chat"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 部署后把 Worker 的地址填进网站 index.html 顶部的 AI_BACKEND_URL。
+# 免费层额度足够这个小店用；Key 不要写进任何文件，用 wrangler secret 设置：
+#   npx wrangler secret put DEEPSEEK_API_KEY

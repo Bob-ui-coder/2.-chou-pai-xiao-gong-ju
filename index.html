@@ -528,7 +528,7 @@ header.intro h1 { font-size: 26px;}
 
 <section class="panel" id="chatPanel" aria-label="和 AI 聊聊">
 <h2 class="serif">和 AI 聊聊</h2>
-<p class="chat-note">这是店里内置的暖心小助手，按真实案例提炼的 SOP 回答，不用联网、不用等。先抽一组牌再来聊，它会结合你刚抽到的牌跟你说；没抽牌也可以先聊，告诉它你们现在是什么关系、想问什么。</p>
+<p class="chat-note">这是店里内置的暖心小助手，优先走读过真实案例库的 AI 来回，网络不通时自动用本地 SOP 顶上，不用等。先抽一组牌再来聊，它会结合你刚抽到的牌跟你说；没抽牌也可以先聊，告诉它你问的是什么事。</p>
 <div class="chat-log" id="chatLog" aria-live="polite">
 <p class="chat-empty">宝宝，你好呀，我是店里的小助手。有什么想问的，直接发给我就行，比如“我们能走长远吗”“他喜欢我吗”“要不要主动联系他”。刚抽过牌的话，我会结合那几张牌跟你说，没抽的话，先点上面的「洗牌抽牌」也可以。</p>
 </div>
@@ -542,7 +542,7 @@ header.intro h1 { font-size: 26px;}
 <input type="text" id="chatInput" placeholder="宝宝，想问什么，直接发给我…" autocomplete="off" />
 <button type="button" class="chat-send" id="chatSendBtn">发送</button>
 </div>
-<p class="chat-tip">小助手是按店里 SOP 的规则在回答，不是真人塔罗师，仅供娱乐参考，不替任何人做决定。想让真人再细看一遍，聊完把截图发给店主就行。</p>
+<p class="chat-tip">小助手是店里的 AI，按真实案例提炼的 SOP 回答，不是真人塔罗师，仅供娱乐参考，不替任何人做决定。想让真人再细看一遍，聊完把截图发给店主就行。</p>
 </section>
 
 <section class="panel" id="archivePanel" aria-label="档案库">
@@ -1298,6 +1298,31 @@ var logEl = $("chatLog"), inputEl = $("chatInput"), sendBtn = $("chatSendBtn");
 if (!logEl || !inputEl || !sendBtn) return;
 var turns = 0, reviewAsked = false;
 
+// ---------- 后端真 AI：优先调 Worker，调不通就回落到本地规则引擎 ----------
+// 部署好 Worker 后把地址填进来，例如 "https://tarot-chat.xxx.workers.dev/chat"；
+// 留空时只用本地规则引擎。Key 只存在 Worker 的 secret 里，绝不写进这个文件。
+var AI_BACKEND_URL = "";
+var chatHistory = [];
+function callBackendAI(text) {
+if (!AI_BACKEND_URL) return Promise.resolve(null);
+var cards = [];
+if (typeof currentDraw !== "undefined" && currentDraw && currentDraw.cards) {
+cards = currentDraw.cards.map(function (it) {
+return { name: it.card.name, position: it.pos, reversed: !!it.reversed };
+});
+}
+var ctrl = new AbortController();
+var timer = setTimeout(function () { ctrl.abort(); }, 12000);
+return fetch(AI_BACKEND_URL, {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ question: text, cards: cards, history: chatHistory.slice(-6) }),
+signal: ctrl.signal
+}).then(function (r) { clearTimeout(timer); if (!r.ok) return null; return r.json(); })
+.then(function (d) { return (d && typeof d.reply === "string" && d.reply.trim()) ? d.reply.trim() : null; })
+.catch(function () { clearTimeout(timer); return null; });
+}
+
 function addMsg(role, text) {
 var empty = logEl.querySelector(".chat-empty");
 if (empty) empty.remove();
@@ -1592,12 +1617,21 @@ inputEl.value = "";
 sendBtn.disabled = true;
 var typing = addMsg("ai", "小助手正在想…");
 typing.classList.add("typing");
+chatHistory.push({ role: "user", content: text });
+var startedAt = Date.now();
+callBackendAI(text).then(function (aiReply) {
+// 后端回来了就用后端 AI 的回复；没回来（没部署、超时、报错）就用本地规则引擎顶上，聊天框不挂。
+var reply = aiReply || buildReply(text);
+var wait = Math.max(0, 400 - (Date.now() - startedAt));
 setTimeout(function () {
 typing.remove();
-addMsg("ai", buildReply(text));
+addMsg("ai", reply);
+chatHistory.push({ role: "assistant", content: reply });
+if (chatHistory.length > 8) chatHistory.splice(0, chatHistory.length - 8);
 sendBtn.disabled = false;
 inputEl.focus();
-}, 500);
+}, wait);
+});
 }
 sendBtn.addEventListener("click", send);
 inputEl.addEventListener("keydown", function (e) {
