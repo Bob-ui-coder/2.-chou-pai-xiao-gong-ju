@@ -391,6 +391,44 @@ padding: 12px 2px; min-height: 44px; display: block;
 
 footer.note { margin-top: 22px; text-align: center; font-size: 12.5px; color: var(--ink-faint); line-height: 1.7;}
 
+/* ---- 和 AI 聊聊（内置规则引擎） ---- */
+.chat-note { margin: 0 0 12px; font-size: 13.5px; color: var(--ink-soft); line-height: 1.7;}
+.chat-log {
+background: var(--surface-2);
+border: 1px solid var(--line);
+border-radius: 12px;
+padding: 12px;
+max-height: 340px;
+overflow-y: auto;
+display: flex; flex-direction: column; gap: 10px;
+}
+.chat-log .chat-empty { font-size: 14px; color: var(--ink-faint); line-height: 1.7; margin: 2px;}
+.msg { max-width: 88%; padding: 10px 13px; border-radius: 12px; font-size: 14.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word;}
+.msg.user { align-self: flex-end; background: var(--plum); color: #fdf6e9; border-bottom-right-radius: 4px;}
+.msg.ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px;}
+.msg.ai .m-name { display: block; font-size: 12px; color: var(--rose); font-weight: 700; letter-spacing:.08em; margin-bottom: 3px;}
+.msg.typing { color: var(--ink-faint);}
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0;}
+.chip {
+appearance: none; cursor: pointer;
+background: transparent; color: var(--ink-soft);
+border: 1px solid var(--gold-soft); border-radius: 999px;
+font-family: inherit; font-size: 13.5px;
+padding: 7px 14px; min-height: 36px;
+}
+.chip:active { background: var(--rose-soft);}
+.chat-input-row { display: flex; gap: 10px; margin-top: 12px;}
+.chat-input-row input[type="text"] { flex: 1; min-width: 0;}
+.chat-send {
+appearance: none; border: 0; cursor: pointer; flex: 0 0 auto;
+background: linear-gradient(160deg, var(--plum), var(--plum-deep)); color: var(--btn-ink);
+font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing:.06em;
+padding: 11px 22px; border-radius: 10px; min-height: 48px;
+}
+.chat-send:active { transform: translateY(1px);}
+.chat-send:disabled { opacity:.55; cursor: wait;}
+.chat-tip { font-size: 12.5px; color: var(--ink-faint); margin: 10px 2px 0; line-height: 1.7;}
+
 @media (max-width: 560px) {
 .tiers { gap: 8px;}
 .tier .t-count { font-size: 17px;}
@@ -478,6 +516,25 @@ header.intro h1 { font-size: 26px;}
 <li><strong>反馈也一起：</strong>买家后来回了什么、有没有好评或复购，截图里有就一起存，没有就补发一句。</li>
 </ol>
 </div>
+</section>
+
+<section class="panel" id="chatPanel" aria-label="和 AI 聊聊">
+<h2 class="serif">和 AI 聊聊</h2>
+<p class="chat-note">这是店里内置的暖心小助手，按真实案例提炼的 SOP 回答，不用联网、不用等。先抽一组牌再来聊，它会结合你刚抽到的牌跟你说；没抽牌也可以先聊，告诉它你们现在是什么关系、想问什么。</p>
+<div class="chat-log" id="chatLog" aria-live="polite">
+<p class="chat-empty">宝宝，你好呀，我是店里的小助手。有什么想问的，直接发给我就行，比如“我们能走长远吗”“他喜欢我吗”“要不要主动联系他”。刚抽过牌的话，我会结合那几张牌跟你说，没抽的话，先点上面的「洗牌抽牌」也可以。</p>
+</div>
+<div class="chip-row" id="chipRow">
+<button type="button" class="chip">我们能走长远吗？</button>
+<button type="button" class="chip">他喜欢我吗？</button>
+<button type="button" class="chip">要不要主动联系他？</button>
+<button type="button" class="chip">走还是留，我该怎么办？</button>
+</div>
+<div class="chat-input-row">
+<input type="text" id="chatInput" placeholder="宝宝，想问什么，直接发给我…" autocomplete="off" />
+<button type="button" class="chat-send" id="chatSendBtn">发送</button>
+</div>
+<p class="chat-tip">小助手是按店里 SOP 的规则在回答，不是真人塔罗师，仅供娱乐参考，不替任何人做决定。想让真人再细看一遍，聊完把截图发给店主就行。</p>
 </section>
 
 <section class="panel" id="historyPanel" aria-label="本次抽牌记录">
@@ -1210,6 +1267,205 @@ reject(new Error("toBlob unsupported"));
 }
 });
 }
+</script>
+
+<script>
+// ---------- 和 AI 聊聊：内置 SOP 规则引擎（纯前端，不联网） ----------
+// 口径和案例 001 一致：称呼“宝宝”，语气温柔，先给结论再给提醒，不说死。
+// 回答不了的绝不硬编，引导用户补充信息；好评只在收尾提一次。
+(function () {
+var logEl = $("chatLog"), inputEl = $("chatInput"), sendBtn = $("chatSendBtn");
+if (!logEl || !inputEl || !sendBtn) return;
+var turns = 0, reviewAsked = false;
+
+function addMsg(role, text) {
+var empty = logEl.querySelector(".chat-empty");
+if (empty) empty.remove();
+var div = document.createElement("div");
+div.className = "msg " + role;
+if (role === "ai") {
+div.innerHTML = '<span class="m-name">小助手</span>' + esc(text);
+} else {
+div.textContent = text;
+}
+logEl.appendChild(div);
+logEl.scrollTop = logEl.scrollHeight;
+return div;
+}
+
+function detectIntent(t) {
+if (/分手|走还是留|要不要分|该不该分|离开他|离开她|分开/.test(t)) return "leave";
+if (/长远|走下去|能走多久|长久|能不能成|会不会结婚/.test(t)) return "longterm";
+if (/喜欢我|爱不爱|在不在乎|喜不喜欢|对我有意思|喜欢他|喜欢她/.test(t)) return "like";
+if (/怎么想|心里想|怎么看我|在想什么|对方想法/.test(t)) return "thoughts";
+if (/复合|回头|和好|挽回|前任/.test(t)) return "reconcile";
+if (/未来|走向|以后会|接下来会|会怎样/.test(t)) return "future";
+if (/联系|主动|发消息|找他|找她|约他|约她/.test(t)) return "contact";
+if (/暧昧|关系|我们俩|我们现在/.test(t)) return "relation";
+return "general";
+}
+
+function partnerWord(t) {
+var words = ["现女友", "现男友", "女友", "男友", "老公", "老婆", "对象", "前任", "暧昧对象", "喜欢的人"];
+for (var i = 0; i < words.length; i++) {
+if (t.indexOf(words[i]) !== -1) return words[i];
+}
+return "";
+}
+
+function pickByPos(wantPos) {
+if (!currentDraw) return [];
+var out = [];
+wantPos.forEach(function (p) {
+for (var i = 0; i < currentDraw.cards.length; i++) {
+if (currentDraw.cards[i].pos === p) { out.push(currentDraw.cards[i]); break;}
+}
+});
+if (!out.length) out = currentDraw.cards.slice(0, 2);
+return out;
+}
+var INTENT_POS = {
+longterm: ["未来走向", "现状", "建议"],
+like: ["对方想法", "现状"],
+leave: ["阻碍", "建议", "未来走向"],
+thoughts: ["对方想法", "现状"],
+reconcile: ["未来走向", "阻碍"],
+future: ["未来走向", "建议"],
+contact: ["建议", "对方想法"],
+relation: ["现状", "对方想法"],
+general: ["现状", "建议"]
+};
+function orientWord(it) { return it.reversed ? "逆位" : "正位"; }
+function warmOf(it) { return it.reversed ? it.card.wr : it.card.wu; }
+function kwOf(it) { return it.reversed ? it.card.rev : it.card.up; }
+
+function buildReply(msg) {
+var t = msg.trim();
+var partner = partnerWord(t);
+
+// 买单 / 价格 / 流程：按店里 SOP 直接答，不用牌
+if (/多少|价格|多少钱|怎么拍|拍几|下单|购买|怎么买|付款/.test(t)) {
+return "宝宝，是这样算的：1 张牌拍 1 单 2 块钱，3 张牌拍 2 单 4 块钱，5 张牌深度解析拍 3 单 6 块钱。你先在链接上拍，拍好把问题发给我，我代抽，25 分钟左右把牌阵图和解读发给你。\n\n你想先问哪一个问题呀？告诉我你们现在是什么关系，我帮你看看抽几张合适。";
+}
+if (/^(你好|在吗|在么|hi|hello|嗨|在不在)/i.test(t)) {
+return "宝宝，我在呀。有什么想问的，直接发给我就行，比如“我们能走长远吗”“他喜欢我吗”。刚抽过牌的话，我会结合那几张牌跟你说；还没抽的话，先点上面的「洗牌抽牌」抽一组也可以。\n\n你现在最想问的是什么呀？";
+}
+if (/谢谢|感谢/.test(t)) {
+var th = "宝宝，不客气呀，能帮到你就好。牌只能给你一个参考，日子还是要你们自己慢慢过，别急。\n\n还有想再问的，随时来找我。";
+return maybeReview(th);
+}
+if (/好评|评价/.test(t)) {
+return "宝宝，谢谢你呀，愿意帮我点个好评我就很开心了，不强求的。你先安心看解读，有什么想再问的随时找我。";
+}
+if (t.length < 4) {
+return "宝宝，你这个问题我还不太确定，能不能多跟我说一点呀？比如你们现在是什么关系、最近发生了什么、你最担心的是什么。说得越具体，我结合牌跟你说的就越贴合。";
+}
+
+var intent = detectIntent(t);
+var partnerNote = partner ? "你和" + partner : "你们";
+
+// 没抽牌：先引导抽牌，再问清关系和问题，不硬编
+if (!currentDraw) {
+var q = "宝宝，这个问题我得结合牌来看才准，你先点上面的「洗牌抽牌」抽一组，抽完我再结合那几张牌慢慢跟你说。\n\n抽之前也可以先告诉我：你们现在是什么关系？最近发生了什么让你最在意的？";
+if (intent === "longterm") q = "宝宝，能不能走长远这个问题，我得结合牌来看才准。你先点上面的「洗牌抽牌」抽一组（建议抽 5 张深度解析），抽完我结合「现状」和「未来走向」那两张慢慢跟你说。\n\n你也可以先跟我说说：" + partnerNote + "现在处得怎么样、最近有没有什么让你不安的事？";
+if (intent === "contact") q = "宝宝，要不要主动联系这个问题，我得看牌再说。你先抽一组牌，抽完我结合「建议」那张跟你说。\n\n先问你一句：你们最近一次联系是什么时候，是谁先不说话的呀？";
+return q;
+}
+
+var picked = pickByPos(INTENT_POS[intent] || INTENT_POS.general);
+var revCount = 0;
+picked.forEach(function (it) { if (it.reversed) revCount++; });
+var tone = revCount === 0 ? "顺" : revCount === picked.length ? "卡" : "一半一半";
+var first = picked[0];
+var lines = [];
+
+// 1) 先给一句结论
+var conclusion = {
+longterm: tone === "顺" ? "宝宝，先说结论：牌上看，你们是有机会走长远的。" : tone === "卡" ? "宝宝，先说结论：牌上看，走长远这件事眼下有点卡，得先把卡住的地方解开。" : "宝宝，先说结论：牌上看，走长远是有机会的，但眼下有个地方需要你们一起磨合。",
+like: tone === "顺" ? "宝宝，先说结论：牌上看，他对你是有好感的。" : tone === "卡" ? "宝宝，先说结论：牌上看，他的心意现在还不太明朗，别急着下结论。" : "宝宝，先说结论：牌上看，他对你是有感觉的，但心里也有犹豫。",
+leave: tone === "顺" ? "宝宝，先说结论：牌上看，现在还不到必须做决定的时候。" : tone === "卡" ? "宝宝，先说结论：牌上看，你们之间确实有个结卡住了，先把结解开再决定走还是留。" : "宝宝，先说结论：牌上看，走还是留，现在还不用马上做决定，先把事情看清楚。",
+thoughts: tone === "顺" ? "宝宝，先说结论：牌上看，他心里是有你的。" : tone === "卡" ? "宝宝，先说结论：牌上看，他心里现在有点乱，还没想清楚。" : "宝宝，先说结论：牌上看，他心里是有你的，只是有些话还没说出口。",
+reconcile: tone === "顺" ? "宝宝，先说结论：牌上看，和好是有机会的。" : tone === "卡" ? "宝宝，先说结论：牌上看，和好这件事眼下比较难，别勉强。" : "宝宝，先说结论：牌上看，和好有可能，但得先把之前的问题解决掉。",
+future: tone === "顺" ? "宝宝，先说结论：牌上看，往后这段时间是在往好的方向走的。" : tone === "卡" ? "宝宝，先说结论：牌上看，往后这段时间可能会有点反复，先稳住。" : "宝宝，先说结论：牌上看，往后是慢慢变好的，只是不会一下子就顺。",
+contact: tone === "顺" ? "宝宝，先说结论：牌上看，主动联系一次是可以的。" : tone === "卡" ? "宝宝，先说结论：牌上看，这两天先别急着主动联系，等一等更好。" : "宝宝，先说结论：牌上看，可以联系，但别太急，轻松一点去说。",
+relation: tone === "顺" ? "宝宝，先说结论：牌上看，你们现在的关系是在往好的方向走的。" : tone === "卡" ? "宝宝，先说结论：牌上看，你们现在的关系有点卡，需要一次好好沟通。" : "宝宝，先说结论：牌上看，你们现在的关系不算差，就是有些地方还没对上。",
+general: tone === "顺" ? "宝宝，先说结论：牌上看，这件事是在往好的方向走的。" : tone === "卡" ? "宝宝，先说结论：牌上看，这件事眼下有点卡，别急着下结论。" : "宝宝，先说结论：牌上看，这件事有好的地方，也有需要留心的地方。"
+};
+lines.push(conclusion[intent] || conclusion.general);
+
+// 2) 结合牌说 2-3 句：第一张用完整暖心解读，其余用牌名 + 正逆位 + 关键词
+lines.push(first.pos + "这张是" + first.card.name + orientWord(first) + "，" + warmOf(first));
+for (var i = 1; i < picked.length && i < 3; i++) {
+var it = picked[i];
+lines.push(it.pos + "是" + it.card.name + orientWord(it) + "，关键词是" + kwOf(it) + "，意思就是别急，慢慢来。");
+}
+
+// 3) 温和建议
+var advice = {
+longterm: "建议就是：别盯着“能不能长远”这一个结果，先把眼下相处得舒不舒服照顾好，激情会变淡，但尊重和节奏磨合好了，日子是能走长的。",
+like: "建议就是：不用天天猜他喜不喜欢你，看他愿不愿意为你花时间、花心思，比一句话管用。你也可以主动一点点，别把心意全藏着。",
+leave: "建议就是：走还是留，别在情绪上来的时候决定。先把卡住的那件事摊开说一次，说完再决定，你心里会踏实很多。",
+thoughts: "建议就是：别一个人闷着猜，给他一个轻松说话的机会，比如先分享一件你自己的小事，他慢慢就愿意开口了。",
+reconcile: "建议就是：想和好的话，别一上来就谈复合，先恢复一次轻松的联系，看看对方愿不愿意接，再慢慢往下走。",
+future: "建议就是：往后这段时间，别做太大的决定，先稳住手里的事，等局面明朗一点，好机会出现的时候再接住。",
+contact: "建议就是：联系可以，但别发长篇大论，先发一句轻松的、和他有关的事，比如他提过的一件小事，让他觉得舒服、愿意回。",
+relation: "建议就是：你们之间缺的不是感情，是好好说话的机会。找个两人都放松的时候，把心里话摊开说一次，比猜来猜去强。",
+general: "建议就是：别急着要一个确定的答案，先把眼下这一件小事做好，心定了，后面的路会清楚很多。"
+};
+lines.push(advice[intent] || advice.general);
+
+// 4) 跟进问题
+var follow = {
+longterm: "宝宝，你想让我再帮你看看他最近的想法吗？",
+like: "宝宝，你想让我再帮你看看他最近有没有主动靠近你的意思吗？",
+leave: "宝宝，你想跟我说说最近让你们卡住的那件事是什么吗？",
+thoughts: "宝宝，你想让我再帮你抽一组，看看他最近的想法吗？",
+reconcile: "宝宝，你想跟我说说你们当初是因为什么分开的吗？",
+future: "宝宝，你想让我再帮你看看下个月的走向吗？",
+contact: "宝宝，你想让我帮你想一句发过去的话吗？",
+relation: "宝宝，你想跟我说说你们最近一次聊得不开心是什么时候吗？",
+general: "宝宝，还有什么想再问的吗？随时跟我说。"
+};
+lines.push(follow[intent] || follow.general);
+
+return maybeReview(lines.join("\n\n"));
+}
+
+function maybeReview(text) {
+turns++;
+if (!reviewAsked && turns >= 3) {
+reviewAsked = true;
+return text + "\n\n对了宝宝，如果觉得这次聊得还准，方便的话帮我点个好评呀，不方便也没关系，先安心看解读。";
+}
+return text;
+}
+
+function send() {
+var text = inputEl.value.trim();
+if (!text) return;
+addMsg("user", text);
+inputEl.value = "";
+sendBtn.disabled = true;
+var typing = addMsg("ai", "小助手正在想…");
+typing.classList.add("typing");
+setTimeout(function () {
+typing.remove();
+addMsg("ai", buildReply(text));
+sendBtn.disabled = false;
+inputEl.focus();
+}, 500);
+}
+sendBtn.addEventListener("click", send);
+inputEl.addEventListener("keydown", function (e) {
+if (e.key === "Enter") send();
+});
+document.querySelectorAll("#chipRow .chip").forEach(function (chip) {
+chip.addEventListener("click", function () {
+inputEl.value = chip.textContent.trim();
+send();
+});
+});
+})();
 </script>
 
 <script>
